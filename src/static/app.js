@@ -1,17 +1,46 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const clubsList = document.getElementById("clubs-list");
+  const clubDetail = document.getElementById("club-detail");
+  const clubFilter = document.getElementById("club-filter");
   const activitiesList = document.getElementById("activities-list");
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  let clubs = [];
+
+  function updateMessage(content, isSuccess) {
+    messageDiv.textContent = content;
+    messageDiv.className = isSuccess ? "success" : "error";
+    messageDiv.classList.remove("hidden");
+
+    setTimeout(() => {
+      messageDiv.classList.add("hidden");
+    }, 5000);
+  }
+
+  function buildActivitiesUrl(clubId) {
+    if (!clubId) {
+      return "/activities";
+    }
+
+    const query = new URLSearchParams({ club_id: clubId });
+    return `/activities?${query.toString()}`;
+  }
 
   // Function to fetch activities from API
-  async function fetchActivities() {
+  async function fetchActivities(clubId = "") {
     try {
-      const response = await fetch("/activities");
+      const response = await fetch(buildActivitiesUrl(clubId));
       const activities = await response.json();
 
       // Clear loading message
       activitiesList.innerHTML = "";
+      activitySelect.innerHTML = "<option value=\"\">-- Select an activity --</option>";
+
+      if (Object.keys(activities).length === 0) {
+        activitiesList.innerHTML = "<p>No activities found for this club.</p>";
+        return;
+      }
 
       // Populate activities list
       Object.entries(activities).forEach(([name, details]) => {
@@ -39,6 +68,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         activityCard.innerHTML = `
           <h4>${name}</h4>
+          <p><strong>Club:</strong> ${details.club_name || "Unknown Club"}</p>
           <p>${details.description}</p>
           <p><strong>Schedule:</strong> ${details.schedule}</p>
           <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
@@ -67,6 +97,77 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  async function fetchClubs() {
+    try {
+      const response = await fetch("/clubs");
+      const clubsResponse = await response.json();
+      clubs = clubsResponse;
+
+      clubsList.innerHTML = "";
+      clubFilter.innerHTML = "<option value=\"\">All clubs</option>";
+
+      clubs.forEach((club) => {
+        const card = document.createElement("article");
+        card.className = "club-card";
+        card.innerHTML = `
+          <h4>${club.name}</h4>
+          <p>${club.intro}</p>
+          <p><strong>Activities:</strong> ${club.activity_count}</p>
+          <p><strong>Members:</strong> ${club.member_count}</p>
+          <button type="button" class="view-club-btn" data-club-id="${club.id}">View club</button>
+        `;
+        clubsList.appendChild(card);
+
+        const option = document.createElement("option");
+        option.value = club.id;
+        option.textContent = club.name;
+        clubFilter.appendChild(option);
+      });
+
+      document.querySelectorAll(".view-club-btn").forEach((button) => {
+        button.addEventListener("click", () => {
+          const selectedClubId = button.getAttribute("data-club-id");
+          clubFilter.value = selectedClubId;
+          showClubDetail(selectedClubId);
+          fetchActivities(selectedClubId);
+        });
+      });
+    } catch (error) {
+      clubsList.innerHTML = "<p>Failed to load clubs. Please try again later.</p>";
+      console.error("Error fetching clubs:", error);
+    }
+  }
+
+  async function showClubDetail(clubId) {
+    if (!clubId) {
+      clubDetail.innerHTML = "<p>Select a club to view details and related activities.</p>";
+      return;
+    }
+
+    try {
+      const response = await fetch(`/clubs/${encodeURIComponent(clubId)}`);
+      const club = await response.json();
+
+      const activityItems = Object.entries(club.activities)
+        .map(
+          ([name, details]) => `<li><strong>${name}</strong> - ${details.schedule}</li>`
+        )
+        .join("");
+
+      clubDetail.innerHTML = `
+        <h4>${club.name}</h4>
+        <p>${club.intro}</p>
+        <p><strong>Leader:</strong> ${club.leader_email}</p>
+        <p><strong>Unique members:</strong> ${club.member_count}</p>
+        <h5>Related Activities</h5>
+        <ul class="club-activity-list">${activityItems || "<li>No activities yet.</li>"}</ul>
+      `;
+    } catch (error) {
+      clubDetail.innerHTML = "<p>Failed to load club details.</p>";
+      console.error("Error fetching club detail:", error);
+    }
+  }
+
   // Handle unregister functionality
   async function handleUnregister(event) {
     const button = event.target;
@@ -86,26 +187,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await response.json();
 
       if (response.ok) {
-        messageDiv.textContent = result.message;
-        messageDiv.className = "success";
+        updateMessage(result.message, true);
 
         // Refresh activities list to show updated participants
-        fetchActivities();
+        fetchActivities(clubFilter.value);
+        if (clubFilter.value) {
+          showClubDetail(clubFilter.value);
+        }
       } else {
-        messageDiv.textContent = result.detail || "An error occurred";
-        messageDiv.className = "error";
+        updateMessage(result.detail || "An error occurred", false);
       }
-
-      messageDiv.classList.remove("hidden");
-
-      // Hide message after 5 seconds
-      setTimeout(() => {
-        messageDiv.classList.add("hidden");
-      }, 5000);
     } catch (error) {
-      messageDiv.textContent = "Failed to unregister. Please try again.";
-      messageDiv.className = "error";
-      messageDiv.classList.remove("hidden");
+      updateMessage("Failed to unregister. Please try again.", false);
       console.error("Error unregistering:", error);
     }
   }
@@ -130,31 +223,30 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await response.json();
 
       if (response.ok) {
-        messageDiv.textContent = result.message;
-        messageDiv.className = "success";
+        updateMessage(result.message, true);
         signupForm.reset();
 
         // Refresh activities list to show updated participants
-        fetchActivities();
+        fetchActivities(clubFilter.value);
+        if (clubFilter.value) {
+          showClubDetail(clubFilter.value);
+        }
       } else {
-        messageDiv.textContent = result.detail || "An error occurred";
-        messageDiv.className = "error";
+        updateMessage(result.detail || "An error occurred", false);
       }
-
-      messageDiv.classList.remove("hidden");
-
-      // Hide message after 5 seconds
-      setTimeout(() => {
-        messageDiv.classList.add("hidden");
-      }, 5000);
     } catch (error) {
-      messageDiv.textContent = "Failed to sign up. Please try again.";
-      messageDiv.className = "error";
-      messageDiv.classList.remove("hidden");
+      updateMessage("Failed to sign up. Please try again.", false);
       console.error("Error signing up:", error);
     }
   });
 
+  clubFilter.addEventListener("change", async (event) => {
+    const selectedClubId = event.target.value;
+    await fetchActivities(selectedClubId);
+    await showClubDetail(selectedClubId);
+  });
+
   // Initialize app
+  fetchClubs();
   fetchActivities();
 });

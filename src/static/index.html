@@ -13,8 +13,28 @@
     </header>
 
     <main>
+      <section id="clubs-container">
+        <h3>Clubs</h3>
+        <div id="clubs-list">
+          <p>Loading clubs...</p>
+        </div>
+      </section>
+
+      <section id="club-detail-container">
+        <h3>Club Details</h3>
+        <div id="club-detail">
+          <p>Select a club to view details and related activities.</p>
+        </div>
+      </section>
+
       <section id="activities-container">
         <h3>Available Activities</h3>
+        <div class="form-group">
+          <label for="club-filter">Filter by Club:</label>
+          <select id="club-filter">
+            <option value="">All clubs</option>
+          </select>
+        </div>
         <div id="activities-list">
           <!-- Activities will be loaded here -->
           <p>Loading activities...</p>
