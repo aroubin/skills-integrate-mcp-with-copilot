@@ -1,0 +1,32 @@
+[
+  {
+    "id": "chess",
+    "name": "Chess Club",
+    "intro": "Sharpen strategic thinking and compete in friendly tournaments.",
+    "leader_email": "coach.chess@mergington.edu"
+  },
+  {
+    "id": "stem",
+    "name": "STEM Collective",
+    "intro": "Explore programming and mathematics through collaborative practice.",
+    "leader_email": "coach.stem@mergington.edu"
+  },
+  {
+    "id": "sports",
+    "name": "Athletics Department",
+    "intro": "Train, compete, and stay active in school sports programs.",
+    "leader_email": "coach.sports@mergington.edu"
+  },
+  {
+    "id": "arts",
+    "name": "Creative Arts Guild",
+    "intro": "Express creativity through visual and performing arts.",
+    "leader_email": "coach.arts@mergington.edu"
+  },
+  {
+    "id": "communications",
+    "name": "Communications Council",
+    "intro": "Build persuasive speaking and critical argumentation skills.",
+    "leader_email": "coach.communication@mergington.edu"
+  }
+]

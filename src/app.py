@@ -10,72 +10,59 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 import os
 from pathlib import Path
+import json
+from typing import Dict, List, Any
 
-app = FastAPI(title="Mergington High School API",
-              description="API for viewing and signing up for extracurricular activities")
+app = FastAPI(
+    title="Mergington High School API",
+    description="API for viewing and signing up for extracurricular activities"
+)
 
 # Mount the static files directory
 current_dir = Path(__file__).parent
-app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
-          "static")), name="static")
+app.mount(
+    "/static",
+    StaticFiles(directory=os.path.join(Path(__file__).parent, "static")),
+    name="static"
+)
 
-# In-memory activity database
-activities = {
-    "Chess Club": {
-        "description": "Learn strategies and compete in chess tournaments",
-        "schedule": "Fridays, 3:30 PM - 5:00 PM",
-        "max_participants": 12,
-        "participants": ["michael@mergington.edu", "daniel@mergington.edu"]
-    },
-    "Programming Class": {
-        "description": "Learn programming fundamentals and build software projects",
-        "schedule": "Tuesdays and Thursdays, 3:30 PM - 4:30 PM",
-        "max_participants": 20,
-        "participants": ["emma@mergington.edu", "sophia@mergington.edu"]
-    },
-    "Gym Class": {
-        "description": "Physical education and sports activities",
-        "schedule": "Mondays, Wednesdays, Fridays, 2:00 PM - 3:00 PM",
-        "max_participants": 30,
-        "participants": ["john@mergington.edu", "olivia@mergington.edu"]
-    },
-    "Soccer Team": {
-        "description": "Join the school soccer team and compete in matches",
-        "schedule": "Tuesdays and Thursdays, 4:00 PM - 5:30 PM",
-        "max_participants": 22,
-        "participants": ["liam@mergington.edu", "noah@mergington.edu"]
-    },
-    "Basketball Team": {
-        "description": "Practice and play basketball with the school team",
-        "schedule": "Wednesdays and Fridays, 3:30 PM - 5:00 PM",
-        "max_participants": 15,
-        "participants": ["ava@mergington.edu", "mia@mergington.edu"]
-    },
-    "Art Club": {
-        "description": "Explore your creativity through painting and drawing",
-        "schedule": "Thursdays, 3:30 PM - 5:00 PM",
-        "max_participants": 15,
-        "participants": ["amelia@mergington.edu", "harper@mergington.edu"]
-    },
-    "Drama Club": {
-        "description": "Act, direct, and produce plays and performances",
-        "schedule": "Mondays and Wednesdays, 4:00 PM - 5:30 PM",
-        "max_participants": 20,
-        "participants": ["ella@mergington.edu", "scarlett@mergington.edu"]
-    },
-    "Math Club": {
-        "description": "Solve challenging problems and participate in math competitions",
-        "schedule": "Tuesdays, 3:30 PM - 4:30 PM",
-        "max_participants": 10,
-        "participants": ["james@mergington.edu", "benjamin@mergington.edu"]
-    },
-    "Debate Team": {
-        "description": "Develop public speaking and argumentation skills",
-        "schedule": "Fridays, 4:00 PM - 5:30 PM",
-        "max_participants": 12,
-        "participants": ["charlotte@mergington.edu", "henry@mergington.edu"]
-    }
-}
+data_dir = current_dir / "data"
+
+
+def load_json_file(file_path: Path) -> Any:
+    with file_path.open("r", encoding="utf-8") as json_file:
+        return json.load(json_file)
+
+
+def save_json_file(file_path: Path, data: Any) -> None:
+    with file_path.open("w", encoding="utf-8") as json_file:
+        json.dump(data, json_file, indent=2)
+
+
+clubs: List[Dict[str, Any]] = load_json_file(data_dir / "clubs.json")
+activities: Dict[str, Dict[str, Any]] = load_json_file(data_dir / "activities.json")
+club_lookup: Dict[str, Dict[str, Any]] = {club["id"]: club for club in clubs}
+
+
+def with_club_name(activity_details: Dict[str, Any]) -> Dict[str, Any]:
+    club_id = activity_details.get("club_id")
+    club = club_lookup.get(club_id)
+
+    enriched = dict(activity_details)
+    enriched["club_name"] = club["name"] if club else "Unknown Club"
+    return enriched
+
+
+def get_club_activity_map() -> Dict[str, Dict[str, Dict[str, Any]]]:
+    activity_map: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+    for activity_name, details in activities.items():
+        club_id = details.get("club_id")
+        if club_id not in activity_map:
+            activity_map[club_id] = {}
+        activity_map[club_id][activity_name] = with_club_name(details)
+
+    return activity_map
 
 
 @app.get("/")
@@ -84,8 +71,73 @@ def root():
 
 
 @app.get("/activities")
-def get_activities():
-    return activities
+def get_activities(club_id: str | None = None):
+    if club_id is None:
+        return {
+            name: with_club_name(details)
+            for name, details in activities.items()
+        }
+
+    if club_id not in club_lookup:
+        raise HTTPException(status_code=404, detail="Club not found")
+
+    return {
+        name: with_club_name(details)
+        for name, details in activities.items()
+        if details.get("club_id") == club_id
+    }
+
+
+@app.get("/clubs")
+def get_clubs():
+    club_activities = get_club_activity_map()
+    response = []
+
+    for club in clubs:
+        related_activities = club_activities.get(club["id"], {})
+        participant_emails = set()
+
+        for details in related_activities.values():
+            participant_emails.update(details.get("participants", []))
+
+        response.append(
+            {
+                "id": club["id"],
+                "name": club["name"],
+                "intro": club["intro"],
+                "leader_email": club["leader_email"],
+                "activity_count": len(related_activities),
+                "member_count": len(participant_emails)
+            }
+        )
+
+    return response
+
+
+@app.get("/clubs/{club_id}")
+def get_club_detail(club_id: str):
+    club = club_lookup.get(club_id)
+    if club is None:
+        raise HTTPException(status_code=404, detail="Club not found")
+
+    related_activities = {
+        name: with_club_name(details)
+        for name, details in activities.items()
+        if details.get("club_id") == club_id
+    }
+
+    participant_emails = set()
+    for details in related_activities.values():
+        participant_emails.update(details.get("participants", []))
+
+    return {
+        "id": club["id"],
+        "name": club["name"],
+        "intro": club["intro"],
+        "leader_email": club["leader_email"],
+        "member_count": len(participant_emails),
+        "activities": related_activities
+    }
 
 
 @app.post("/activities/{activity_name}/signup")
@@ -107,6 +159,7 @@ def signup_for_activity(activity_name: str, email: str):
 
     # Add student
     activity["participants"].append(email)
+    save_json_file(data_dir / "activities.json", activities)
     return {"message": f"Signed up {email} for {activity_name}"}
 
 
@@ -129,4 +182,5 @@ def unregister_from_activity(activity_name: str, email: str):
 
     # Remove student
     activity["participants"].remove(email)
+    save_json_file(data_dir / "activities.json", activities)
     return {"message": f"Unregistered {email} from {activity_name}"}
